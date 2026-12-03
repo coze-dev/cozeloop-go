@@ -76,6 +76,7 @@ type Span struct {
 	lock                   sync.RWMutex
 	bytesSize              int64            // bytes size of span, note: it is an estimated value, may not be accurate.
 	tagTruncateConf        *TagTruncateConf // tag truncate byte conf
+	maxTagKvCountInOneSpan int              // max count of tag kv in one span
 }
 
 type TagTruncateConf struct {
@@ -107,10 +108,14 @@ func (s *Span) setCutOffTag(cutOffKeys []string) {
 }
 
 func (s *Span) setTagItem(ctx context.Context, key string, value interface{}) {
-	if int64(len(s.TagMap)) < consts.MaxTagKvCountInOneSpan {
+	maxTagKvCount := s.maxTagKvCountInOneSpan
+	if maxTagKvCount <= 0 {
+		maxTagKvCount = consts.MaxTagKvCountInOneSpan
+	}
+	if len(s.TagMap) < maxTagKvCount {
 		s.setTagUnlock(key, value)
 	} else {
-		logger.CtxErrorf(ctx, "tag count exceed limit:%d", consts.MaxTagKvCountInOneSpan)
+		logger.CtxErrorf(ctx, "tag count exceed limit:%d", maxTagKvCount)
 	}
 	return
 }

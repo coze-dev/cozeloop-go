@@ -26,7 +26,8 @@ const (
 
 // Define various boundary size.
 const (
-	MaxTagKvCountInOneSpan = 50
+	MaxTagKvCountInOneSpan           = 50
+	MaxTagKvCountInOneSpanUpperLimit = 200
 
 	MaxBytesOfOneTagValueOfInputOutput = 1 * 1024 * 1024
 	TextTruncateCharLength             = 1000

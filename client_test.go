@@ -22,3 +22,17 @@ func TestNewClient(t *testing.T) {
 		So(client1, ShouldNotEqual, client3)
 	})
 }
+
+func TestNewClientWithTraceMaxTagKvCountInOneSpan(t *testing.T) {
+	Convey("new client with trace max tag kv count in one span", t, func() {
+		client, err := NewClient(
+			WithWorkspaceID("max-tag-kv-count"),
+			WithAPIToken("token"),
+			WithTraceMaxTagKvCountInOneSpan(200),
+		)
+		So(err, ShouldBeNil)
+		loopCli, ok := client.(*loopClient)
+		So(ok, ShouldBeTrue)
+		So(loopCli.traceProvider.GetOpts().MaxTagKvCountInOneSpan, ShouldEqual, 200)
+	})
+}

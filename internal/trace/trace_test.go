@@ -9,9 +9,35 @@ import (
 	"time"
 
 	. "github.com/bytedance/mockey"
+	"github.com/coze-dev/cozeloop-go/internal/consts"
 	"github.com/coze-dev/cozeloop-go/internal/httpclient"
 	. "github.com/smartystreets/goconvey/convey"
 )
+
+func Test_NewTraceProviderMaxTagKvCountInOneSpan(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name string
+		in   int
+		want int
+	}{
+		{name: "not configured", in: 0, want: consts.MaxTagKvCountInOneSpan},
+		{name: "negative", in: -1, want: consts.MaxTagKvCountInOneSpan},
+		{name: "valid custom value", in: 200, want: 200},
+		{name: "exceed upper limit", in: consts.MaxTagKvCountInOneSpanUpperLimit + 1, want: consts.MaxTagKvCountInOneSpanUpperLimit},
+	}
+	for _, tc := range cases {
+		PatchConvey(tc.name, t, func() {
+			p := NewTraceProvider(httpclient.NewClient("", nil, nil, nil), Options{
+				MaxTagKvCountInOneSpan: tc.in,
+			})
+			So(p.GetOpts().MaxTagKvCountInOneSpan, ShouldEqual, tc.want)
+
+			span := p.startSpan(ctx, "test-span", "test-type", StartSpanOptions{})
+			So(span.maxTagKvCountInOneSpan, ShouldEqual, tc.want)
+		})
+	}
+}
 
 func Test_StartSpan(t *testing.T) {
 	ctx := context.Background()

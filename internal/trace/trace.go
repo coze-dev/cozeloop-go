@@ -27,9 +27,13 @@ type Options struct {
 	Exporter             Exporter
 	FinishEventProcessor func(ctx context.Context, info *consts.FinishEventInfo)
 	TagTruncateConf      *TagTruncateConf
-	SpanUploadPath       string
-	FileUploadPath       string
-	QueueConf            *QueueConf
+	// MaxTagKvCountInOneSpan limits the count of tag kv in one span.
+	// Default is consts.MaxTagKvCountInOneSpan(50), values <= 0 use the default,
+	// values greater than consts.MaxTagKvCountInOneSpanUpperLimit(200) are truncated to the upper limit.
+	MaxTagKvCountInOneSpan int
+	SpanUploadPath         string
+	FileUploadPath         string
+	QueueConf              *QueueConf
 }
 
 type StartSpanOptions struct {
@@ -46,6 +50,12 @@ type StartSpanOptions struct {
 type loopSpanKey struct{}
 
 func NewTraceProvider(httpClient *httpclient.Client, options Options) *Provider {
+	if options.MaxTagKvCountInOneSpan <= 0 {
+		options.MaxTagKvCountInOneSpan = consts.MaxTagKvCountInOneSpan
+	}
+	if options.MaxTagKvCountInOneSpan > consts.MaxTagKvCountInOneSpanUpperLimit {
+		options.MaxTagKvCountInOneSpan = consts.MaxTagKvCountInOneSpanUpperLimit
+	}
 	var uploadPath *UploadPath
 	if options.SpanUploadPath != "" || options.FileUploadPath != "" {
 		uploadPath = &UploadPath{
@@ -170,23 +180,24 @@ func (t *Provider) startSpan(ctx context.Context, spanName string, spanType stri
 			TraceID: traceID,
 			Baggage: make(map[string]string),
 		},
-		SpanType:            spanType,
-		Name:                spanName,
-		WorkspaceID:         workSpaceID,
-		ParentSpanID:        parentID,
-		StartTime:           startTime,
-		Duration:            0,
-		TagMap:              make(map[string]interface{}),
-		SystemTagMap:        systemTagMap,
-		StatusCode:          0,
-		ultraLargeReport:    t.opt.UltraLargeReport,
-		multiModalityKeyMap: make(map[string]struct{}),
-		spanProcessor:       t.spanProcessor,
-		flags:               1, // for W3C, sampled by default
-		isFinished:          0,
-		lock:                sync.RWMutex{},
-		bytesSize:           0, // The initial value is 0. Default fields do not count towards the size.
-		tagTruncateConf:     t.opt.TagTruncateConf,
+		SpanType:               spanType,
+		Name:                   spanName,
+		WorkspaceID:            workSpaceID,
+		ParentSpanID:           parentID,
+		StartTime:              startTime,
+		Duration:               0,
+		TagMap:                 make(map[string]interface{}),
+		SystemTagMap:           systemTagMap,
+		StatusCode:             0,
+		ultraLargeReport:       t.opt.UltraLargeReport,
+		multiModalityKeyMap:    make(map[string]struct{}),
+		spanProcessor:          t.spanProcessor,
+		flags:                  1, // for W3C, sampled by default
+		isFinished:             0,
+		lock:                   sync.RWMutex{},
+		bytesSize:              0, // The initial value is 0. Default fields do not count towards the size.
+		tagTruncateConf:        t.opt.TagTruncateConf,
+		maxTagKvCountInOneSpan: t.opt.MaxTagKvCountInOneSpan,
 	}
 
 	// 3. set Baggage from parent span

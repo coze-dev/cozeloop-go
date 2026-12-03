@@ -89,6 +89,30 @@ func Test_SetTag(t *testing.T) {
 	})
 }
 
+func Test_SpanMaxTagKvCountInOneSpan(t *testing.T) {
+	ctx := context.Background()
+	genTags := func(count int) map[string]interface{} {
+		tags := make(map[string]interface{}, count)
+		for i := 0; i < count; i++ {
+			tags[fmt.Sprintf("key_%d", i)] = i
+		}
+		return tags
+	}
+
+	PatchConvey("Test default limit is MaxTagKvCountInOneSpan when not configured", t, func() {
+		s := newMockSpan()
+		s.SetTags(ctx, genTags(consts.MaxTagKvCountInOneSpan+1))
+		So(len(s.GetTagMap()), ShouldEqual, consts.MaxTagKvCountInOneSpan)
+	})
+
+	PatchConvey("Test custom limit takes effect", t, func() {
+		s := newMockSpan()
+		s.maxTagKvCountInOneSpan = consts.MaxTagKvCountInOneSpanUpperLimit
+		s.SetTags(ctx, genTags(consts.MaxTagKvCountInOneSpanUpperLimit+1))
+		So(len(s.GetTagMap()), ShouldEqual, consts.MaxTagKvCountInOneSpanUpperLimit)
+	})
+}
+
 func Test_SetBaggage(t *testing.T) {
 	ctx := context.Background()
 	PatchConvey("Test SetBaggage with nil Span", t, func() {

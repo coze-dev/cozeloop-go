@@ -59,13 +59,14 @@ type options struct {
 
 	ultraLargeReport bool
 
-	promptCacheMaxCount        int
-	promptCacheRefreshInterval time.Duration
-	promptTrace                bool
-	exporter                   trace.Exporter
-	traceFinishEventProcessor  func(ctx context.Context, info *FinishEventInfo)
-	traceTagTruncateConf       *TagTruncateConf
-	traceQueueConf             *TraceQueueConf
+	promptCacheMaxCount         int
+	promptCacheRefreshInterval  time.Duration
+	promptTrace                 bool
+	exporter                    trace.Exporter
+	traceFinishEventProcessor   func(ctx context.Context, info *FinishEventInfo)
+	traceTagTruncateConf        *TagTruncateConf
+	traceQueueConf              *TraceQueueConf
+	traceMaxTagKvCountInOneSpan int
 }
 
 func (o *options) MD5() string {
@@ -89,6 +90,7 @@ func (o *options) MD5() string {
 	h.Write([]byte(fmt.Sprintf("%p", o.traceFinishEventProcessor) + separator))
 	h.Write([]byte(fmt.Sprintf("%p", o.traceTagTruncateConf) + separator))
 	h.Write([]byte(fmt.Sprintf("%p", o.traceQueueConf) + separator))
+	h.Write([]byte(fmt.Sprintf("%d", o.traceMaxTagKvCountInOneSpan) + separator))
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -157,14 +159,15 @@ func NewClient(opts ...Option) (Client, error) {
 		fileUploadPath = options.apiBasePath.TraceFileUploadPath
 	}
 	c.traceProvider = trace.NewTraceProvider(httpClient, trace.Options{
-		WorkspaceID:          options.workspaceID,
-		UltraLargeReport:     options.ultraLargeReport,
-		Exporter:             options.exporter,
-		FinishEventProcessor: traceFinishEventProcessor,
-		TagTruncateConf:      (*trace.TagTruncateConf)(options.traceTagTruncateConf),
-		SpanUploadPath:       spanUploadPath,
-		FileUploadPath:       fileUploadPath,
-		QueueConf:            (*trace.QueueConf)(options.traceQueueConf),
+		WorkspaceID:            options.workspaceID,
+		UltraLargeReport:       options.ultraLargeReport,
+		Exporter:               options.exporter,
+		FinishEventProcessor:   traceFinishEventProcessor,
+		TagTruncateConf:        (*trace.TagTruncateConf)(options.traceTagTruncateConf),
+		MaxTagKvCountInOneSpan: options.traceMaxTagKvCountInOneSpan,
+		SpanUploadPath:         spanUploadPath,
+		FileUploadPath:         fileUploadPath,
+		QueueConf:              (*trace.QueueConf)(options.traceQueueConf),
 	})
 	c.promptProvider = prompt.NewPromptProvider(httpClient, c.traceProvider, prompt.Options{
 		WorkspaceID:                options.workspaceID,
@@ -307,6 +310,15 @@ func WithTraceTagTruncateConf(conf *TagTruncateConf) Option {
 func WithTraceQueueConf(conf *TraceQueueConf) Option {
 	return func(p *options) {
 		p.traceQueueConf = conf
+	}
+}
+
+// WithTraceMaxTagKvCountInOneSpan set the max count of tag kv in one span.
+// Default is 50, the max valid value is 200. Values <= 0 use the default,
+// values greater than 200 are truncated to 200.
+func WithTraceMaxTagKvCountInOneSpan(count int) Option {
+	return func(p *options) {
+		p.traceMaxTagKvCountInOneSpan = count
 	}
 }
 
