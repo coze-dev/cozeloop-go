@@ -127,11 +127,13 @@ func TruncateStringByChar(s string, n int) string {
 	}
 
 	result := make([]byte, 0, len(s))
-	for i, r := range s {
-		if i >= n {
+	count := 0
+	for _, r := range s {
+		if count >= n {
 			break
 		}
 		result = append(result, string(r)...)
+		count++
 	}
 
 	return string(result)
