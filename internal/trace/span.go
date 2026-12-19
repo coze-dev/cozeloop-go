@@ -254,18 +254,20 @@ func parseCommaSeparatedMap(src string, cover bool) (baggage map[string]string) 
 
 	s := strings.Split(src, consts.Comma)
 	for i := 0; i < len(s); i++ {
-		kv := strings.Split(strings.TrimSpace(s[i]), consts.Equal)
+		// Split on the first separator only, values such as base64 tokens
+		// legitimately contain further equals signs.
+		kv := strings.SplitN(strings.TrimSpace(s[i]), consts.Equal, 2)
 		if len(kv) != 2 {
 			continue
 		}
 
 		tempKey, err := url.QueryUnescape(kv[0])
 		if err != nil {
-			return baggage
+			continue
 		}
 		tempValue, err := url.QueryUnescape(kv[1])
 		if err != nil {
-			return baggage
+			continue
 		}
 
 		// empty value is invalid
