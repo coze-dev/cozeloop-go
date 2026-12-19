@@ -141,8 +141,17 @@ func TruncateStringByByte(valueStr string, limit int) (string, bool) {
 	if len(valueStr) <= limit {
 		return valueStr, false
 	}
+	if limit <= 0 {
+		return "", true
+	}
 
-	return valueStr[:limit], true
+	truncated := valueStr[:limit]
+	// Do not leave a partial multi-byte rune at the end, the result has to
+	// stay valid UTF-8 for tag values.
+	for removed := 0; removed < utf8.UTFMax && len(truncated) > 0 && !utf8.ValidString(truncated); removed++ {
+		truncated = truncated[:len(truncated)-1]
+	}
+	return truncated, true
 }
 
 func ToJSON(param interface{}) string {
