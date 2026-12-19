@@ -327,3 +327,16 @@ func getImageBytes(url string) (string, error) {
 
 	return string(imageData), nil
 }
+
+func Test_parseCommaSeparatedMapValueWithEquals(t *testing.T) {
+	got := parseCommaSeparatedMap("token=abc==,user=alice,bad=%zz,region=cn", true)
+	want := map[string]string{"token": "abc==", "user": "alice", "region": "cn"}
+	if len(got) != len(want) {
+		t.Fatalf("parseCommaSeparatedMap returned %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("baggage[%q] = %q, want %q", k, got[k], v)
+		}
+	}
+}
