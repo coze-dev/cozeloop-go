@@ -975,6 +975,9 @@ func (s *Span) ToHeader() (map[string]string, error) {
 }
 
 func (s *Span) toHeaderBaggage() (string, error) {
+	s.lock.RLock()
+	defer s.lock.RUnlock()
+
 	if len(s.Baggage) == 0 {
 		return "", nil
 	}

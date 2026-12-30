@@ -6,12 +6,115 @@ package trace
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/coze-dev/cozeloop-go/internal/consts"
 	"github.com/coze-dev/cozeloop-go/spec/tracespec"
 )
+
+func TestSpanToHeaderBaggage(t *testing.T) {
+	tests := []struct {
+		name    string
+		baggage map[string]string
+		want    string
+	}{
+		{name: "nil baggage"},
+		{name: "empty baggage", baggage: map[string]string{}},
+		{
+			name:    "multiple items",
+			baggage: map[string]string{"first": "one", "second": "two"},
+			want:    "first=one,second=two",
+		},
+		{
+			name:    "escape special characters",
+			baggage: map[string]string{"key space": "value,=+%"},
+			want:    "key+space=value%2C%3D%2B%25",
+		},
+		{
+			name:    "filter empty keys and values",
+			baggage: map[string]string{"": "value", "empty": "", "valid": "value"},
+			want:    "valid=value",
+		},
+		{
+			name:    "all items invalid",
+			baggage: map[string]string{"": "value", "empty": ""},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newMockSpan()
+			s.Baggage = tt.baggage
+			got, err := s.toHeaderBaggage()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Map iteration order is unspecified; compare sorted header entries.
+			items := strings.Split(got, ",")
+			sort.Strings(items)
+			if got := strings.Join(items, ","); got != tt.want {
+				t.Fatalf("baggage header = %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	for _, initiallyNil := range []bool{false, true} {
+		t.Run(fmt.Sprintf("concurrent writes initially nil=%t", initiallyNil), func(t *testing.T) {
+			ctx := context.Background()
+			s := newMockSpan()
+			if initiallyNil {
+				s.Baggage = nil
+			} else {
+				s.SetBaggage(ctx, map[string]string{"counter": "initial"})
+			}
+
+			const iterations = 1000
+			start := make(chan struct{})
+			var wg sync.WaitGroup
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				<-start
+				for i := 0; i < iterations; i++ {
+					s.SetBaggage(ctx, map[string]string{"counter": fmt.Sprint(i)})
+				}
+			}()
+			go func() {
+				defer wg.Done()
+				<-start
+				for i := 0; i < iterations; i++ {
+					headers, err := s.ToHeader()
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					if got, want := headers[consts.TraceContextHeaderParent], "00-TraceID-SpanID-00"; got != want {
+						t.Errorf("parent header = %q, want %q", got, want)
+						return
+					}
+					baggage := headers[consts.TraceContextHeaderBaggage]
+					if baggage != "" && !strings.HasPrefix(baggage, "counter=") {
+						t.Errorf("unexpected baggage header: %q", baggage)
+						return
+					}
+				}
+			}()
+			close(start)
+			wg.Wait()
+
+			headers, err := s.ToHeader()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := headers[consts.TraceContextHeaderBaggage], fmt.Sprintf("counter=%d", iterations-1); got != want {
+				t.Fatalf("final baggage header = %q, want %q", got, want)
+			}
+		})
+	}
+}
 
 // Test_ExportTagMapRace reproduces the concurrent read/write on span.TagMap:
 // the export path (transferToUploadSpanAndFile -> parseTag) iterates the map
